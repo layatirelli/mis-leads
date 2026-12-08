@@ -208,7 +208,7 @@ async function drawMap(){
   const all=[...SHOWN.volver.map(id=>[id,'v']),...SHOWN.main.map(id=>[id,'m']),...SHOWN.retry.map(id=>[id,'r'])];
   $('mapMsg').textContent=all.length?'':'No hay casas para mostrar con estos filtros.';
   try{await loadLeaflet()}catch(e){$('mapMsg').textContent='Sin señal para cargar el mapa. Usa la lista.';return}
-  if(!MAP){MAP=window.L.map('mapBox',{zoomControl:true});window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(MAP);MLAYER=window.L.layerGroup().addTo(MAP);MAP.setView([28.36,-81.42],14)}
+  if(!MAP){MAP=window.L.map('mapBox',{zoomControl:true});window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP);MLAYER=window.L.layerGroup().addTo(MAP);MAP.setView([28.36,-81.42],14)}
   setTimeout(()=>MAP.invalidateSize(),0);
   try{await getLL(all.map(x=>x[0]))}catch(e){if(all.some(([id])=>!LLC[id]))$('mapMsg').textContent='Sin señal: algunas casas no se pudieron ubicar.'}
   MLAYER.clearLayers();const pts=[];
