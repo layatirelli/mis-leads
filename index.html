@@ -63,6 +63,18 @@ html{-webkit-text-size-adjust:100%}body{overscroll-behavior-y:none;-webkit-tap-h
 .chk input{width:22px;height:22px;flex:none}
 select,input,textarea{font:16px Archivo,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px;min-height:44px;width:100%}
 textarea{min-height:60px;resize:vertical}
+.vm{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin:10px 0;gap:4px}
+.vm button{flex:1;border:0;background:none;color:var(--ink);font:600 15px Archivo,sans-serif;min-height:42px;border-radius:9px;cursor:pointer}
+.vm button[aria-pressed=true]{background:var(--slate);color:#fff}
+#mapBox{height:68vh;min-height:360px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.mapbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:14px;color:var(--mut)}
+.mapbar i{font-style:normal;font-size:18px;-webkit-text-stroke:1px #fff}
+.st-pin{font-size:24px;line-height:24px;text-align:center;-webkit-text-stroke:1.2px #fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.st3{color:#1f8a4c}.st2{color:#e0a100}.st1{color:#8a96a0}.stv{color:#2f6fd6}
+.leaflet-popup-content{font:15px/1.4 Archivo,system-ui,sans-serif;margin:12px 14px}
+.leaflet-popup-content b{font-size:17px}.pop-row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.pop-row a,.pop-row button{font:600 14px Archivo,sans-serif;border:1px solid #dfe3e7;background:#fff;color:#16202a;border-radius:9px;min-height:40px;padding:6px 10px;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
+.pop-row .go{background:#f26b1d;border-color:#f26b1d;color:#fff}
 h3.sec{font-size:15px;color:var(--mut);margin:18px 0 8px;font-weight:600}
 .card{scroll-margin-top:220px}
 .card.sel{outline:3px solid var(--acc)}
@@ -140,6 +152,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <div class="row" style="margin-top:8px"><button class="btn" id="fReset">Quitar filtros</button></div>
 </details>
 <label class="chk box" style="padding:6px 14px"><input type="checkbox" id="fDone" checked> <span id="doneLbl">Ocultar las que ya toqué</span></label>
+<div class="vm" role="group" aria-label="Ver como"><button id="vmL" aria-pressed="true">Lista</button><button id="vmM" aria-pressed="false">Mapa</button></div>
+<div id="mapWrap" hidden><div class="mapbar"><span><i class="st3">★</i> 3 estrellas</span><span><i class="st2">★</i> 2</span><span><i class="st1">★</i> 1</span><span><i class="stv">★</i> volver hoy</span><button class="btn" id="meB" style="margin-left:auto">📍 Dónde estoy</button></div><div id="mapBox"></div><p class="note" id="mapMsg"></p></div>
 <div id="list"><div class="empty">Cargando tus casas…</div></div>
 </section>
 <section id="v-cit" hidden>
@@ -178,6 +192,40 @@ const pd=f=>{const [y,m,d]=f.split('-').map(Number);return new Date(y,m-1,d)};
 const DN=['dom','lun','mar','mié','jue','vie','sáb'];
 let L={dias:[],casas:{}},V={},canWrite=true,day=null,view='hoy',open=null;
 const API=window.FAS_API||'';
+let SHOWN={volver:[],main:[],retry:[]},MAPMODE=false,MAP=null,MLAYER=null,FITDAY=null,ME=null;
+let LLC={};try{LLC=JSON.parse(localStorage.getItem('fas-ll')||'{}')}catch(e){LLC={}}
+function loadLeaflet(){if(window.L&&window.L.map)return Promise.resolve();return new Promise((ok,no)=>{
+  const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);
+  const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=()=>ok();s.onerror=()=>no(new Error('leaflet'));document.head.appendChild(s)})}
+async function getLL(ids){const need=ids.filter(id=>!LLC[id]);
+  for(let i=0;i<need.length;i+=150){const part=need.slice(i,i+150);
+    const body=new URLSearchParams({where:"PARCEL IN ("+part.map(x=>"'"+String(x).replace(/[^0-9A-Za-z]/g,'')+"'").join(',')+")",outFields:'PARCEL',returnGeometry:'true',outSR:'4326',f:'json'});
+    const r=await fetch('https://vgispublic.ocpafl.org/server/rest/services/DynamicForJs/PARCEL/MapServer/0/query',{method:'POST',body}).then(r=>r.json());
+    (r.features||[]).forEach(f=>{if(f.geometry)LLC[f.attributes.PARCEL]=[+f.geometry.y.toFixed(6),+f.geometry.x.toFixed(6)]})}
+  if(need.length){try{localStorage.setItem('fas-ll',JSON.stringify(LLC))}catch(e){}}}
+function setMapMode(on){MAPMODE=on;$('vmL').setAttribute('aria-pressed',!on);$('vmM').setAttribute('aria-pressed',on);$('mapWrap').hidden=!on;$('list').hidden=on;if(on)drawMap()}
+async function drawMap(){
+  const all=[...SHOWN.volver.map(id=>[id,'v']),...SHOWN.main.map(id=>[id,'m']),...SHOWN.retry.map(id=>[id,'r'])];
+  $('mapMsg').textContent=all.length?'':'No hay casas para mostrar con estos filtros.';
+  try{await loadLeaflet()}catch(e){$('mapMsg').textContent='Sin señal para cargar el mapa. Usa la lista.';return}
+  if(!MAP){MAP=window.L.map('mapBox',{zoomControl:true});window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(MAP);MLAYER=window.L.layerGroup().addTo(MAP);MAP.setView([28.36,-81.42],14)}
+  setTimeout(()=>MAP.invalidateSize(),0);
+  try{await getLL(all.map(x=>x[0]))}catch(e){if(all.some(([id])=>!LLC[id]))$('mapMsg').textContent='Sin señal: algunas casas no se pudieron ubicar.'}
+  MLAYER.clearLayers();const pts=[];
+  for(const [id,k] of all){const ll=LLC[id],hh=C(id);if(!ll||!hh)continue;pts.push(ll);
+    const cls=k==='v'?'stv':'st'+Math.max(1,Math.min(3,hh.s||1));
+    const icon=window.L.divIcon({className:'',html:`<div class="st-pin ${cls}">★</div>`,iconSize:[24,24],iconAnchor:[12,12]});
+    const sv=(hh.sv||[]).map(x=>SV[x]||x).join(', ');
+    const pop=`<b>${esc(hh.n)} ${esc(hh.st)}</b><br>${'★'.repeat(hh.s||1)} · casa ${esc(hh.yb||'')}${sv?' · '+esc(sv):''}${k==='r'?'<br><i>No abrió antes</i>':''}${k==='v'?'<br><i>Te pidieron volver hoy</i>':''}<div class="pop-row"><a class="go" href="${mapsUrl(hh)}" target="_blank" rel="noopener">Cómo llegar</a><button data-goto="${esc(id)}">Marcar en la lista</button></div>`;
+    window.L.marker(ll,{icon,zIndexOffset:k==='v'?1000:(hh.s||1)*100}).bindPopup(pop).addTo(MLAYER)}
+  if(pts.length&&FITDAY!==day){FITDAY=day;MAP.fitBounds(pts,{padding:[30,30],maxZoom:18})}
+}
+$('vmL').addEventListener('click',()=>setMapMode(false));
+$('vmM').addEventListener('click',()=>setMapMode(true));
+$('meB').addEventListener('click',()=>{if(!navigator.geolocation||!MAP){toast('No se pudo ubicar');return}
+  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];if(ME)ME.remove();ME=window.L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#2f6fd6',fillOpacity:1}).addTo(MAP);MAP.setView(ll,Math.max(MAP.getZoom(),17))},()=>toast('Activa la ubicación para Safari'),{enableHighAccuracy:true,timeout:10000})});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(!g)return;const id=g.dataset.goto;setMapMode(false);
+  setTimeout(()=>{const el=document.getElementById('c-'+id);if(el){el.scrollIntoView({block:'start'});el.style.outline='3px solid var(--acc)';setTimeout(()=>el.style.outline='',2500)}},30)});
 let ROLE='owner',SUM={},META=null,JDAY=null;
 try{localStorage.removeItem('fas-code')}catch(e){}
 let PINV='';
@@ -283,6 +331,7 @@ function renderList(){
   if(retry.length)html+=`<h3 class="sec">Otra vez, no abrieron antes (${retry.length})</h3>`+retry.map(card).join('');
   $('doneLbl').textContent=`Ocultar las que ya toqué (${l.done.length})`;
   $('list').innerHTML=html;
+  SHOWN={volver,main,retry};if(MAPMODE)drawMap();
 }
 function citas(){return Object.entries(V).filter(([id,v])=>v.r==='cita'&&C(id)).map(([id,v])=>({id,v,c:v.cita||{}})).sort((a,b)=>((a.c.f||'9')+(a.c.h||'')).localeCompare((b.c.f||'9')+(b.c.h||'')))}
 function citaCard({id,v,c}){

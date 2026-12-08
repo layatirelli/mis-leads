@@ -1,5 +1,5 @@
 // Guarda la app en el teléfono para que abra aunque no haya señal.
-const CACHE = 'mis-leads-v2';
+const CACHE = 'mis-leads-v3';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'leads.enc', 'plan.enc'];
 self.addEventListener('install', e => {
   self.skipWaiting();
