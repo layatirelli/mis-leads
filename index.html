@@ -47,6 +47,8 @@ html{-webkit-text-size-adjust:100%}body{overscroll-behavior-y:none;-webkit-tap-h
 #gate p{margin:0;color:#c5d0d8}#gate input{text-align:center;font:600 20px Archivo,sans-serif;letter-spacing:2px;text-transform:uppercase;background:#fff;color:#16202a;border:0}
 #gate button{background:var(--acc);color:#fff;border:0;border-radius:12px;font:700 18px Archivo,sans-serif;min-height:52px;cursor:pointer}
 #gateE{color:#ffb27f!important;min-height:1.5em}
+#v-jefe .kpis{grid-template-columns:repeat(2,1fr)}.boss-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.boss-meta select{width:auto;min-width:90px}
+.jefe-note{background:#fff3ea;color:#22313c;border-radius:10px;padding:8px 12px;font-size:14px;margin-top:8px}
 .pend{background:rgba(255,255,255,.12);color:#fff;font-size:13px;padding:4px 10px;border-radius:8px;display:inline-block;margin:0 0 8px 6px}
 .box,.goal,.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .goal h2{margin:0;font-size:20px;line-height:1.2}
@@ -114,6 +116,15 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <nav role="tablist"><button role="tab" data-v="hoy" aria-selected="true">Hoy</button><button role="tab" data-v="cit" aria-selected="false">Citas<b id="nC" hidden></b></button><button role="tab" data-v="sem" aria-selected="false">Semanas</button><button role="tab" data-v="num" aria-selected="false">Números</button></nav>
 </header>
 <main>
+<section id="v-jefe" hidden>
+<div class="box"><h3 style="margin:0 0 8px">Esta semana</h3><div class="kpis" id="jWeek"></div></div>
+<div class="box"><h3 style="margin:0 0 8px">El mes</h3><div class="kpis" id="jMonth"></div></div>
+<div class="box"><h3 style="margin:0 0 6px">Meta diaria sugerida</h3><p class="note">Tu sugerencia le aparece a ella en su pantalla de cada día.</p>
+<div class="boss-meta"><select id="jMeta" aria-label="Citas por día"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option></select><span>citas por día</span><button class="btn pri" id="jSave">Guardar sugerencia</button></div><p class="note" id="jMetaNow"></p></div>
+<div class="box"><h3 style="margin:0 0 6px">Plan por día</h3><p class="note">Zona de cada día, puertas tocadas y citas.</p>
+<table class="stack"><thead><tr><th>Día</th><th>Zona</th><th class="num">Puertas</th><th class="num">Citas</th></tr></thead><tbody id="jPlan"></tbody></table></div>
+<div class="box"><button class="btn" id="jLogout">Cambiar código</button></div>
+</section>
 <section id="v-hoy">
 <div class="goal" id="goal"></div>
 <details class="box fl" id="flBox"><summary id="flSum">Filtros de la casa</summary>
@@ -166,6 +177,7 @@ const pd=f=>{const [y,m,d]=f.split('-').map(Number);return new Date(y,m-1,d)};
 const DN=['dom','lun','mar','mié','jue','vie','sáb'];
 let L={dias:[],casas:{}},V={},canWrite=true,day=null,view='hoy',open=null;
 const API=window.FAS_API||'';
+let ROLE='owner',SUM={},META=null;
 let CODE=localStorage.getItem('fas-code')||'',Q={},online=null,lastSync=0,syncing=false,started=false;
 try{Q=JSON.parse(localStorage.getItem('fas-q')||'{}')}catch(e){Q={}}
 const keepQ=()=>{try{localStorage.setItem('fas-q',JSON.stringify(Q))}catch(e){}};
@@ -252,7 +264,7 @@ function renderGoal(){
     else{const left=18-h,need=Math.max(0,5-s.c);pace=need?`Te faltan ${need} para el mínimo y quedan ${Math.floor(left)} h ${Math.round((left%1)*60)} min.`:'¡Ya tienes tu mínimo! Vamos por 7.'}}
   $('goal').innerHTML=`<h2>${esc(long(d.f))}</h2><div class="note">${esc(d.zona)} · ${esc(d.sub||'')}</div>
 <div class="meter" aria-label="Citas: ${s.c} de 7">${[1,2,3,4,5,6,7].map(i=>`<span class="${i<=s.c?'on':''}${i===5?' min':''}"></span>`).join('')}</div>
-<div><b>${s.c}</b> ${s.c===1?'cita':'citas'} · meta 5 a 7 · ${s.t} tocadas · ${s.left} por tocar</div>${pace?`<div class="note">${esc(pace)}</div>`:''}`;
+<div><b>${s.c}</b> ${s.c===1?'cita':'citas'} · meta 5 a 7 · ${s.t} tocadas · ${s.left} por tocar</div>${pace?`<div class="note">${esc(pace)}</div>`:''}${META&&META.n?`<div class="jefe-note">Meta sugerida por tu jefe: <b>${esc(META.n)}</b> citas por día</div>`:''}`;
 }
 function renderList(){
   const d=dayOf(day);if(!d){$('list').innerHTML='';return}
@@ -317,7 +329,7 @@ function setSync(){
   const n=Object.keys(Q).length;
   $('pend').hidden=!n;$('pend').textContent=n?('⬆ '+n+' por subir'+(online===false?' · sin señal':'')):'';
   const t=lastSync?new Date(lastSync).toLocaleTimeString('es-US',{hour:'numeric',minute:'2-digit'}):'';
-  $('syncTxt').textContent=!API?'Guardando solo en este teléfono.':(n?(n+' cambios esperando señal para subir. No cierres sesión todavía.'):(online===false?'Sin señal ahora. Lo que marques se guarda y se sube solo.':(t?'Todo guardado en tu hoja de Google. Última revisión: '+t+'.':'Revisando…')))}
+  $('syncTxt').textContent=!API?'Guardando solo en este teléfono.':(n?(n+' cambios esperando señal para subir. No cierres sesión todavía.'):(online===false?'Sin señal ahora. Lo que marques se guarda y se sube solo.':(t?'Todo guardado en tu hoja de Google. Última revisión: '+t:'Revisando…')))}
 async function flush(){
   if(!API||!canWrite||syncing)return;
   const ids=Object.keys(Q);if(!ids.length){setSync();return}
@@ -332,12 +344,14 @@ async function pull(){
   if(!API)return;
   try{const j=await call({a:'get'});
     if(!j||!j.ok){if(j&&j.err==='code'){toast('Tu código ya no funciona')}return}
+    META=j.meta||null;
+    if(ROLE==='viewer'){SUM=j.S||{};online=true;lastSync=Date.now();renderBoss();setSync();return}
     if(j.role!=='owner'&&canWrite){canWrite=false;$('roBox').innerHTML='<span class="ro">Vista de solo lectura</span>'}
     let ch=false;
     for(const [id,v] of Object.entries(j.V||{})){if(Q[id]||!v)continue;const cur=V[id];if(!cur||(+v.t||0)>(cur.t||0)){V[id]=clean(v);ch=true}}
     for(const [id,t] of Object.entries(j.D||{})){if(Q[id])continue;if(V[id]&&(V[id].t||0)<+t){delete V[id];ch=true}}
     online=true;lastSync=Date.now();
-    if(ch){keep();if(!open)renderAll()}
+    if(ch){keep();if(!open)renderAll()}else if(!open&&view==='hoy')renderGoal()
   }catch(e){online=false}
   setSync()}
 async function push(id){keep();Q[id]=Date.now();keepQ();setSync();await flush();return !Q[id]}
@@ -389,9 +403,10 @@ $('copy').addEventListener('click',async()=>{
 });
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function openLeads(code){
-  const r=await fetch('leads.enc',{cache:'no-cache'});if(!r.ok)throw new Error('net');
-  const E=await r.json();
   const pw=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(code)),'PBKDF2',false,['deriveKey']);
+  for(const file of ['leads.enc','plan.enc']){
+  const r=await fetch(file,{cache:'no-cache'});if(!r.ok)throw new Error('net');
+  const E=await r.json();
   for(const k of E.keys){
     try{const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(k.s),iterations:E.it,hash:'SHA-256'},pw,{name:'AES-GCM',length:256},false,['decrypt']);
       const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(k.i)},kek,b64(k.w));
@@ -399,8 +414,29 @@ async function openLeads(code){
       const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.i)},dk,b64(E.d));
       const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
       return {L:JSON.parse(txt),role:k.r}}catch(e){}
-  }
+  }}
   return null}
+function bossMode(){
+  document.querySelector('header h1').textContent='Resumen de campo';
+  $('strip').style.display='none';document.querySelector('nav').style.display='none';$('fab').hidden=true;
+  ['hoy','cit','sem','num'].forEach(k=>$('v-'+k).hidden=true);$('v-jefe').hidden=false;
+  $('roBox').innerHTML='<span class="ro">Vista de supervisor</span>';renderBoss()}
+function renderBoss(){
+  const real=L.dias.filter(d=>!d.res);
+  const st=f=>SUM[f]||{t:0,c:0};
+  const mon=new Date(pd(today));mon.setDate(mon.getDate()-((mon.getDay()+6)%7));const monI=iso(mon),sunI=iso(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6));
+  let wt=0,wc=0,mt=0,mc=0,wd=0,md=0;
+  for(const [f,s] of Object.entries(SUM)){mt+=s.t;mc+=s.c;if(s.t)md++;if(f>=monI&&f<=sunI){wt+=s.t;wc+=s.c;if(s.t)wd++}}
+  const k=(a,b)=>`<div><b>${a}</b>${esc(b)}</div>`;
+  $('jWeek').innerHTML=k(wt,'puertas tocadas')+k(wc,wc===1?'cita':'citas');
+  $('jMonth').innerHTML=k(mt,'puertas tocadas')+k(mc,mc===1?'cita':'citas');
+  const n=META&&META.n?String(META.n):'5';if($('jMeta').value!==n&&document.activeElement!==$('jMeta'))$('jMeta').value=n;
+  $('jMetaNow').textContent=META&&META.n?('Sugerencia actual: '+META.n+' citas por día.'):'Todavía no hay sugerencia.';
+  $('jPlan').innerHTML=real.map(d=>{const s=st(d.f),past=d.f<=today;return `<tr><td data-l="Día">${esc(short(d.f))}</td><td data-l="Zona">${esc(d.zona)}${d.sub?' · '+esc(d.sub):''}</td><td class="num" data-l="Puertas">${past||s.t?s.t:'–'}</td><td class="num" data-l="Citas">${past||s.t?s.c:'–'}</td></tr>`}).join('');
+}
+$('jSave').addEventListener('click',async()=>{const v=+$('jMeta').value;
+  try{const j=await call({a:'meta',n:v});if(j&&j.ok){META=j.meta;renderBoss();toast('Sugerencia guardada')}else toast('No se pudo guardar')}catch(e){toast('Sin señal, intenta otra vez')}});
+$('jLogout').addEventListener('click',()=>{localStorage.removeItem('fas-code');location.reload()});
 function gate(msg){$('gate').hidden=false;$('gateE').textContent=msg||'';$('gateB').disabled=false;$('gateB').textContent='Entrar';setTimeout(()=>$('gateC').focus(),50)}
 $('gateF').addEventListener('submit',e=>{e.preventDefault();const c=norm($('gateC').value);if(c.length<8){$('gateE').textContent='Escribe el código completo.';return}
   CODE=c;$('gateB').disabled=true;$('gateB').textContent='Abriendo…';$('gateE').textContent='';start()});
@@ -412,6 +448,11 @@ async function start(){
   try{localStorage.setItem('fas-code',CODE)}catch(e){}
   $('gate').hidden=true;
   L=res.L;L.dias=L.dias||[];L.casas=L.casas||{};
+  ROLE=res.role;
+  if(ROLE==='viewer'){canWrite=false;bossMode();setSync();await pull();
+    if(!started){started=true;setInterval(()=>{if(document.visibilityState==='visible')pull()},60000);
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()})}
+    return}
   if(res.role!=='owner'){canWrite=false;$('roBox').innerHTML='<span class="ro">Vista de solo lectura</span>'}
   day=(dayOf(today)?today:(L.dias.find(d=>!d.res&&d.f>today)||L.dias.filter(d=>!d.res).pop()||{}).f)||null;
   renderAll();setSync();
@@ -422,7 +463,7 @@ async function start(){
   await flush();await pull();
 }
 $('syncNow').addEventListener('click',async()=>{toast('Actualizando…');await flush();await pull();toast(online===false?'Sin señal ahora':'Al día')});
-$('logout').addEventListener('click',()=>{if(Object.keys(Q).length){toast('Espera a que se suba todo primero');return}
+$('logout').addEventListener('click',()=>{if(ROLE==='viewer'){localStorage.removeItem('fas-code');location.reload();return}if(Object.keys(Q).length){toast('Espera a que se suba todo primero');return}
   localStorage.removeItem('fas-code');localStorage.removeItem('fas-v2');localStorage.removeItem('fas-hist');HIST=[];V={};CODE='';canWrite=true;$('roBox').innerHTML='';gate()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 start();
