@@ -75,6 +75,13 @@ textarea{min-height:60px;resize:vertical}
 .leaflet-popup-content b{font-size:17px}.pop-row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .pop-row a,.pop-row button{font:600 14px Archivo,sans-serif;border:1px solid #dfe3e7;background:#fff;color:#16202a;border-radius:9px;min-height:40px;padding:6px 10px;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
 .pop-row .go{background:#f26b1d;border-color:#f26b1d;color:#fff}
+.tools3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.tools3 .btn{padding:6px 4px;font-size:13.5px;line-height:1.15;text-align:center}
+#toolBox h3{margin:0 0 6px}#toolBox label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut);margin:6px 0}
+#toolBox select,#toolBox input{font:16px Archivo,system-ui,sans-serif;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);color:var(--ink)}
+.opt{display:flex!important;flex-direction:column;align-items:flex-start!important;width:100%;text-align:start;margin:6px 0;gap:2px;padding:10px 12px!important}
+.opt span{font-weight:400;color:var(--mut);font-size:13.5px}
+.live{background:#eaf2ff;border:1px solid #b9d0f5;border-radius:12px;padding:10px 12px;margin:10px 0;display:flex;flex-direction:column;gap:8px;font-size:15px}
 h3.sec{font-size:15px;color:var(--mut);margin:18px 0 8px;font-weight:600}
 .card{scroll-margin-top:220px}
 .card.sel{outline:3px solid var(--acc)}
@@ -140,6 +147,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 </section>
 <section id="v-hoy">
 <div class="goal" id="goal"></div>
+<div id="liveBar"></div>
+<div class="tools3" id="tools3"><button class="btn" data-tool="zona">🔄 Cambiar zona</button><button class="btn" data-tool="cerca">📍 Cerca de mí</button><button class="btn" data-tool="add">＋ Agregar casa</button></div>
+<div class="box" id="toolBox" hidden></div>
 <details class="box fl" id="flBox"><summary id="flSum">Filtros de la casa</summary>
 <div class="fgrid">
 <label>Estrellas<select id="fStar"><option value="0">Todas</option><option value="2">★★ o más</option><option value="3">Solo ★★★</option></select></label>
@@ -237,8 +247,162 @@ const long=f=>{if(!f)return'';if(/^R/.test(f)){const d=L.dias.find(x=>x.f===f);r
 const short=f=>/^\d{4}-/.test(f||'')?pd(f).toLocaleDateString('es-US',{weekday:'short',day:'numeric',month:'short'}):'';
 const hr=h=>{if(!h)return'';const [a,b]=h.split(':').map(Number);return (a%12||12)+':'+pad(b)+(a<12?' am':' pm')};
 try{V=JSON.parse(localStorage.getItem('fas-v2')||'{}')}catch(e){V={}}
-const C=id=>L.casas[id];
-const dayOf=f=>L.dias.find(d=>d.f===f);
+
+const ZONES=[
+ {n:'Dr. Phillips',zip:['32819'],r:1},{n:'Ocoee',zip:['34761'],r:1},{n:'East Orange',zip:['32820'],r:1},{n:'Apopka',zip:['32712'],r:1},{n:'Windermere',zip:['34786'],r:1},
+ {n:"Hunter's Creek / South Chase",zip:['32837']},{n:'Winter Garden',zip:['34787']},{n:'Avalon Park / Waterford Lakes',zip:['32828']},{n:'Union Park / UCF',zip:['32817']},
+ {n:'Conway / Belle Isle',zip:['32812']},{n:'Southeast (Vista East)',zip:['32829']},{n:'Ventura / Azalea Park',zip:['32822']},{n:'Lake Buena Vista / Bay Hill sur',zip:['32836']},
+ {n:'MetroWest',zip:['32835']},{n:'Meadow Woods',zip:['32824']},{n:'Lake Nona',zip:['32832','32827']},{n:'Maitland',zip:['32751']},{n:'Winter Park',zip:['32789','32792']},{n:'College Park',zip:['32804']}];
+const ZIPN={};ZONES.forEach(z=>z.zip.forEach(x=>{if(!ZIPN[x])ZIPN[x]=z.n}));
+const PU='https://vgispublic.ocpafl.org/server/rest/services/DynamicForJs/PARCEL/MapServer/0/query';
+const OF='PARCEL,STR_NUM,PRE_DIR,STR_NAME,POST_TYPE,POST_DIR,ZIP_CITY,ZIP_SITUS,AYB,TOTAL_MKT,SALE_DATE,LIVING_AREA,POOL,EXEMPT_CODE,DOR_CODE,SITUS';
+const BASEW="EXEMPT_CODE='HX' AND DOR_CODE IN ('0100','0101','0102','0103') AND AYB>=1985 AND AYB<=2011 AND TOTAL_MKT>=350000";
+let XC={};try{XC=JSON.parse(localStorage.getItem('fas-xc')||'{}')}catch(e){XC={}}
+let LIVE=null;try{LIVE=JSON.parse(localStorage.getItem('fas-live')||'null')}catch(e){LIVE=null}
+if(LIVE&&LIVE.f!==iso(new Date()))LIVE=null;
+const keepX=()=>{try{localStorage.setItem('fas-xc',JSON.stringify(XC))}catch(e){}};
+const keepLive=()=>{try{if(LIVE)localStorage.setItem('fas-live',JSON.stringify(LIVE));else localStorage.removeItem('fas-live')}catch(e){}};
+const tc=s=>String(s||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+function mkHouse(a,zn){
+  const Y=new Date().getFullYear(),yb=+a.AYB||0,v=Math.round((+a.TOTAL_MKT||0)/1000),since=a.SALE_DATE?new Date(+a.SALE_DATE).getUTCFullYear():0;
+  const hx=a.EXEMPT_CODE==='HX',orig=!!(since&&yb&&since<=yb+1),p12=!!(since&&since<2012),nw=since>=Y-2,hv=v>=450,por=[],sv=[];
+  if(yb&&yb<2002){sv.push('ventanas','puertas','techo');por.push(`Casa de ${yb}: ventanas de antes del código 2002`,'Techo: mirar desde la calle (pudo cambiarse ya)')}
+  else if(yb&&yb<=2011){sv.push('techo');por.push(`Techo posiblemente original (${Y-yb} años)`)}
+  else if(yb)por.push(`Casa de ${yb}: techo y ventanas más nuevos`);
+  if(orig)por.push('Dueño original');else if(p12)por.push('Dueño desde '+since);
+  if(nw)por.push(`Compró en ${since}: el seguro nuevo revisa el techo`);
+  if(hv)por.push('Valor alto');
+  if(!hx)por.push('Sin homestead: puede ser renta');
+  let s=1+(p12?1:0)+(orig?1:0)+(nw?1:0)+(hv?1:0);if(!hx||!yb||yb>2011)s=1;
+  return {n:String(a.STR_NUM||''),st:tc([a.PRE_DIR,a.STR_NAME,a.POST_TYPE,a.POST_DIR].filter(Boolean).join(' '))||tc(a.SITUS),city:tc(a.ZIP_CITY||'Orlando'),zona:zn||ZIPN[a.ZIP_SITUS]||'Orange',yb:yb||null,v,since:since||null,sq:+a.LIVING_AREA||0,pool:a.POOL==='Y',s:Math.min(3,s),sv,por}}
+function packX(h){const o={};['n','st','city','zona','yb','v','since','sq','pool','s','sv','por','ad'].forEach(k=>{if(h[k]!=null&&h[k]!=='')o[k]=h[k]});return o}
+async function pq(p){const r=await fetch(PU,{method:'POST',body:new URLSearchParams({f:'json',...p})});const j=await r.json();if(!j||j.error)throw new Error('gis');return j}
+const llOf=f=>[+(+f.geometry.y).toFixed(6),+(+f.geometry.x).toFixed(6)];
+const dist=(a,b)=>{const k=Math.PI/180,x=(b[1]-a[1])*k*Math.cos((a[0]+b[0])/2*k),y=(b[0]-a[0])*k;return Math.sqrt(x*x+y*y)*6371000};
+let SECS=[],FOUND=[];
+async function zoneFetch(z,prog){
+  const w=`ZIP_SITUS IN (${z.zip.map(x=>"'"+x+"'").join(',')}) AND `+BASEW;
+  const c=(await pq({where:w,returnCountOnly:'true'})).count||0,out=[];
+  for(let o=0;o<c;o+=3000){const ps=[];
+    for(let k=o;k<Math.min(c,o+3000);k+=1000)ps.push(pq({where:w,outFields:OF,returnGeometry:'true',outSR:'4326',geometryPrecision:'6',orderByFields:'OBJECTID',resultOffset:String(k),resultRecordCount:'1000'}));
+    (await Promise.all(ps)).forEach(j=>out.push(...(j.features||[])));prog(out.length,c)}
+  return out}
+function sectors(feats,zn){
+  const g={};
+  for(const f of feats){if(!f.geometry)continue;const ll=llOf(f),k=Math.floor(ll[0]/0.006)+':'+Math.floor(ll[1]/0.006);(g[k]=g[k]||[]).push({id:String(f.attributes.PARCEL),h:mkHouse(f.attributes,zn),ll})}
+  let groups=Object.values(g);if(feats.length>=15)groups=groups.filter(x=>x.length>=15);
+  return groups.map(x=>{const st={};x.forEach(o=>st[o.h.st]=(st[o.h.st]||0)+1);
+    x.sort((a,b)=>a.h.st.localeCompare(b.h.st)||(parseInt(a.h.n)||0)-(parseInt(b.h.n)||0));
+    const n3=x.filter(o=>o.h.s>=3).length,n2=x.filter(o=>o.h.s===2).length;
+    return {x,names:Object.entries(st).sort((a,b)=>b[1]-a[1]).map(e=>e[0]),n3,n2,score:n3*3+n2*2+x.length}}).sort((a,b)=>b.score-a.score).slice(0,10)}
+const secName=s=>s.names.slice(0,2).join(', ')+(s.names.length>2?` y ${s.names.length-2} calle${s.names.length>3?'s':''} más`:'');
+function setLive(o){LIVE={f:today,...o};keepLive();day=today;open=null;FITDAY=null;closeTool();renderAll();window.scrollTo(0,0)}
+function planDay(){return (L.dias.find(d=>d.f===today)?today:(L.dias.find(d=>!d.res&&d.f>today)||L.dias.filter(d=>!d.res).pop()||{}).f)||null}
+function closeTool(){$('toolBox').hidden=true;$('toolBox').innerHTML='';TOOL=null}
+let TOOL=null;
+function geo(){return new Promise((ok,no)=>{if(!navigator.geolocation){no(new Error('geo'));return}
+  navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),no,{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
+const GEOMSG='No pude ver tu ubicación. En el iPhone: Ajustes › Privacidad › Localización › Safari (o Mis leads) › "Al usar la app".';
+function openTool(k){
+  if(TOOL===k&&k!=='cerca'){closeTool();return}
+  TOOL=k;const b=$('toolBox');b.hidden=false;
+  if(k==='zona'){b.innerHTML=`<h3>Cambiar zona por hoy</h3><p class="note">Busco casas buenas en otra zona, con los mismos filtros de tu banco. Tu plan no se borra.</p>
+<label>Zona<select id="zSel">${ZONES.map((z,i)=>`<option value="${i}">${z.r?'⭐ ':''}${esc(z.n)} (${z.zip.join(', ')})</option>`).join('')}</select></label>
+<div class="row"><button class="btn pri" id="zGo">Buscar casas</button><button class="btn" data-tclose>Cerrar</button></div><p class="note" id="zMsg">⭐ = las mejores según lo que investigamos. Por ahora solo Orange County.</p><div id="zRes"></div>`}
+  if(k==='add'){b.innerHTML=`<h3>Agregar una casa</h3><p class="note">Escribe la dirección o párate frente a la casa y usa tu ubicación.</p>
+<label>Dirección<input id="aTxt" placeholder="Ej: 227 Camino Real Ct" autocomplete="off" enterkeyhint="search"></label>
+<div class="row"><button class="btn pri" id="aGo">Buscar</button><button class="btn" id="aGps">📍 La casa donde estoy</button><button class="btn" data-tclose>Cerrar</button></div><p class="note" id="aMsg"></p><div id="aRes"></div>`}
+  if(k==='cerca'){b.innerHTML=`<h3>Cerca de mí</h3><p class="note" id="nMsg">Buscando dónde estás…</p><div class="row"><button class="btn" data-tclose>Cerrar</button></div>`;nearMe(800)}
+  b.scrollIntoView({block:'nearest'})}
+async function zoneGo(){
+  const z=ZONES[+$('zSel').value];$('zRes').innerHTML='';$('zGo').disabled=true;$('zMsg').textContent='Buscando casas en '+z.n+'…';
+  try{const f=await zoneFetch(z,(a,c)=>{if($('zMsg'))$('zMsg').textContent=`Buscando… ${a.toLocaleString('en-US')} de ${c.toLocaleString('en-US')} casas`});
+    if(!$('zRes'))return;
+    if(!f.length){$('zMsg').textContent='No encontré casas que cumplan en '+z.n+'. Prueba otra zona.';return}
+    SECS=sectors(f,z.n);
+    $('zMsg').textContent=`${f.length.toLocaleString('en-US')} casas cumplen en ${z.n}. Elige un sector para caminar (los mejores primero):`;
+    $('zRes').innerHTML=SECS.map((s,i)=>`<button class="btn opt" data-sec="${i}"><b>Sector ${i+1}: ${esc(secName(s))}</b><span>${s.x.length} casas · ${s.n3} ★★★ · ${s.n2} ★★</span></button>`).join('')}
+  catch(e){if($('zMsg'))$('zMsg').textContent='Sin señal o el condado no respondió. Prueba otra vez en un momento.'}
+  finally{if($('zGo'))$('zGo').disabled=false}}
+function pickSec(i){const s=SECS[i];if(!s)return;const casas={};
+  s.x.forEach(o=>{casas[o.id]=o.h;LLC[o.id]=o.ll});try{localStorage.setItem('fas-ll',JSON.stringify(LLC))}catch(e){}
+  setLive({kind:'zona',zona:s.x[0].h.zona,sub:'Sector '+(i+1)+': '+secName(s),ids:s.x.map(o=>o.id),casas});
+  toast(s.x.length+' casas en tu lista de hoy')}
+async function nearMe(m){
+  const msg=t=>{if($('nMsg'))$('nMsg').innerHTML=t};
+  let me;try{me=await geo()}catch(e){msg(esc(GEOMSG));return}
+  msg('Buscando casas buenas a tu alrededor…');
+  let f;try{f=(await pq({where:BASEW,geometry:`${me[1]},${me[0]}`,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',distance:String(m),units:'esriSRUnit_Meter',outFields:OF,returnGeometry:'true',outSR:'4326',geometryPrecision:'6',resultRecordCount:'1000'})).features||[]}
+  catch(e){msg('Sin señal o el condado no respondió. Prueba otra vez.');return}
+  f=f.filter(x=>x.geometry);
+  if(!f.length){msg(`No encontré casas que cumplan a menos de ${m<1000?m+' m':(m/1000)+' km'}. Por ahora solo funciona en Orange County.`+(m<1600?' <button class="btn" id="nFar">Buscar más lejos (1.6 km)</button>':''));return}
+  const casas={},o=f.map(x=>{const id=String(x.attributes.PARCEL),ll=llOf(x);casas[id]=mkHouse(x.attributes);LLC[id]=ll;return {id,d:dist(me,ll),s:casas[id].s}});
+  try{localStorage.setItem('fas-ll',JSON.stringify(LLC))}catch(e){}
+  o.sort((a,b)=>b.s-a.s||a.d-b.d);
+  const hm=new Date().toLocaleTimeString('es-US',{hour:'numeric',minute:'2-digit'});
+  setLive({kind:'cerca',zona:'Cerca de mí',sub:`${o.length} casas a menos de ${m<1000?m+' m':(m/1000)+' km'} (${hm})`,ids:o.map(x=>x.id),casas,m});
+  toast(o.length+' casas cerca de ti')}
+function addOpts(f,me){
+  FOUND=f.map(x=>({id:String(x.attributes.PARCEL),h:mkHouse(x.attributes),ll:x.geometry?llOf(x):null}));
+  if(me)FOUND.sort((a,b)=>(a.ll?dist(me,a.ll):1e9)-(b.ll?dist(me,b.ll):1e9));
+  FOUND=FOUND.slice(0,8);
+  $('aRes').innerHTML=FOUND.map((o,i)=>`<button class="btn opt" data-addi="${i}"><b>${esc(o.h.n)} ${esc(o.h.st)}</b><span>${esc(o.h.city)} · ${o.h.yb?'casa '+o.h.yb+' · ':''}$${o.h.v}k · ${'★'.repeat(o.h.s)}${o.h.por.includes('Sin homestead: puede ser renta')?' · sin homestead':''}${me&&o.ll?' · a '+Math.round(dist(me,o.ll))+' m':''}</span></button>`).join('')}
+const TYPES=new Set('CT COURT DR DRIVE ST STREET AVE AV AVENUE LN LANE RD ROAD CIR CIRCLE BLVD BOULEVARD WAY PL PLACE TRL TRAIL TER TERRACE LOOP PKWY PARKWAY RUN PATH PT POINT CV COVE ROW XING CROSSING HWY BND BEND GLN GLEN'.split(' '));
+async function addSearch(){
+  const raw=$('aTxt').value.trim();$('aRes').innerHTML='';
+  if(!raw){$('aMsg').textContent='Escribe la dirección.';return}
+  const t=raw.toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  let num='';if(/^\d+$/.test(t[0]||''))num=t.shift();
+  while(t.length>1&&TYPES.has(t[t.length-1]))t.pop();
+  const name=t.join(' ').replace(/'/g,"''");
+  if(!name&&!num){$('aMsg').textContent='Escribe la dirección.';return}
+  $('aMsg').textContent='Buscando…';
+  let f=[];try{f=(await pq({where:(num?`STR_NUM=${+num} AND `:'')+`SITUS LIKE '%${name}%'`,outFields:OF,returnGeometry:'true',outSR:'4326',geometryPrecision:'6',resultRecordCount:'8'})).features||[]}
+  catch(e){$('aMsg').textContent='Sin señal o el condado no respondió.';return}
+  if(!$('aRes'))return;
+  addOpts(f);
+  $('aMsg').innerHTML=f.length?'Toca la casa correcta:':'No la encontré en Orange County.';
+  $('aRes').insertAdjacentHTML('beforeend',`<button class="btn opt" data-addraw="1"><b>Agregar así: ${esc(raw)}</b><span>Sin datos del condado (por ejemplo, si es de Osceola)</span></button>`)}
+async function addGps(){
+  $('aRes').innerHTML='';$('aMsg').textContent='Buscando dónde estás…';
+  let me;try{me=await geo()}catch(e){$('aMsg').textContent=GEOMSG;return}
+  $('aMsg').textContent='Buscando la casa…';
+  let f=[];try{for(const m of [40,120]){f=(await pq({where:'1=1',geometry:`${me[1]},${me[0]}`,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',distance:String(m),units:'esriSRUnit_Meter',outFields:OF,returnGeometry:'true',outSR:'4326',geometryPrecision:'6',resultRecordCount:'40'})).features||[];
+    f=f.filter(x=>+x.attributes.STR_NUM);if(f.length)break}}
+  catch(e){$('aMsg').textContent='Sin señal o el condado no respondió.';return}
+  if(!$('aRes'))return;
+  if(!f.length){$('aMsg').textContent='No encontré casas aquí. Escribe la dirección arriba.';return}
+  addOpts(f,me);$('aMsg').textContent='La más cercana va primero. Toca la correcta:'}
+function addHouse(id,h,ll){
+  const d=dayOf(day);
+  if(d&&d.ids.includes(id)&&!(V[id]&&V[id].r)){closeTool();renderAll();goCard(id);toast('Esa casa ya está en tu lista');return}
+  if(V[id]&&V[id].r&&V[id].r!=='nadie'){closeTool();toast('Esa casa ya la marcaste: '+RES[V[id].r]);return}
+  XC[id]={...h,ad:day};keepX();if(ll){LLC[id]=ll;try{localStorage.setItem('fas-ll',JSON.stringify(LLC))}catch(e){}}
+  closeTool();open=null;renderAll();goCard(id);toast('Casa agregada arriba de tu lista')}
+function goCard(id){if(MAPMODE)setMapMode(false);setTimeout(()=>{const el=document.getElementById('c-'+id);if(el){el.scrollIntoView({block:'start'});el.style.outline='3px solid var(--acc)';setTimeout(()=>el.style.outline='',2500)}},30)}
+function renderLive(){
+  const b=$('liveBar');
+  if(!canWrite){b.innerHTML='';$('tools3').style.display='none';$('toolBox').hidden=true;return}
+  $('tools3').style.display='';
+  if(!LIVE){b.innerHTML='';return}
+  b.innerHTML=day===today?`<div class="live"><span>📍 Hoy en vivo: <b>${esc(LIVE.zona)}</b>${LIVE.sub?' · '+esc(LIVE.sub):''}</span><div class="row">${LIVE.kind==='cerca'?'<button class="btn" data-tool="cerca">Buscar otra vez aquí</button>':''}<button class="btn" id="liveOff">Volver a mi plan</button></div></div>`
+    :`<div class="live"><span>Hoy tienes una zona en vivo: <b>${esc(LIVE.zona)}</b></span><div class="row"><button class="btn" data-day="${today}">Abrirla</button></div></div>`}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tool]');if(t&&canWrite){openTool(t.dataset.tool);return}
+  if(e.target.closest('[data-tclose]')){closeTool();return}
+  if(e.target.id==='zGo'){zoneGo();return}
+  const s=e.target.closest('[data-sec]');if(s){pickSec(+s.dataset.sec);return}
+  if(e.target.id==='nFar'){nearMe(1600);return}
+  if(e.target.id==='aGo'){addSearch();return}
+  if(e.target.id==='aGps'){addGps();return}
+  const ai=e.target.closest('[data-addi]');if(ai){const o=FOUND[+ai.dataset.addi];if(o)addHouse(o.id,o.h,o.ll);return}
+  if(e.target.closest('[data-addraw]')){const raw=$('aTxt').value.trim();if(!raw)return;const d=dayOf(day);
+    addHouse('x'+Date.now().toString(36),{n:'',st:raw,city:'',zona:d?d.zona:'',yb:null,v:0,s:1,sv:[],por:['Agregada a mano']});return}
+  if(e.target.closest('#liveOff')){LIVE=null;keepLive();day=planDay();FITDAY=null;renderAll();window.scrollTo(0,0);toast('De vuelta a tu plan');return}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='aTxt'){e.preventDefault();addSearch()}});
+const C=id=>L.casas[id]||XC[id]||(LIVE&&LIVE.casas[id])||(V[id]&&V[id].x);
+const dayOf=f=>(LIVE&&f===LIVE.f)?{f,zona:LIVE.zona,sub:LIVE.sub,ids:LIVE.ids,live:1}:L.dias.find(d=>d.f===f);
 const FIELDS=['fStar','fYear','fSv','fOwn','fVal','fSort'];
 try{const F=JSON.parse(localStorage.getItem('fas-filtros')||'{}');FIELDS.forEach(k=>{if(F[k]!=null)$(k).value=F[k]})}catch(e){}
 function toast(t){$('toastT').textContent=t;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),1800)}
@@ -262,8 +426,9 @@ function lists(d){
   for(const [id,v] of Object.entries(V)){if(!C(id))continue;
     if(v.r==='volver'&&v.vf===D)volver.push(id);
     if(v.r==='nadie'&&v.d&&v.d<D&&!/^R/.test(v.d)&&(v.a||0)<3&&C(id).zona===d.zona&&!d.ids.includes(id))retry.push(id);}
-  const main=d.ids.filter(id=>{const v=V[id];if(!C(id))return false;if(!v||!v.r)return true;if(v.r==='nadie'&&v.d&&v.d<D)return (v.a||0)<3;return false});
-  const all=new Set(d.ids.concat(volver,retry));
+  const added=Object.keys(XC).filter(id=>XC[id].ad===D&&!d.ids.includes(id)&&!(V[id]&&V[id].r));
+  const main=added.concat(d.ids).filter(id=>{const v=V[id];if(!C(id))return false;if(!v||!v.r)return true;if(v.r==='nadie'&&v.d&&v.d<D)return (v.a||0)<3;return false});
+  const all=new Set(added.concat(d.ids,volver,retry));
   for(const [id,v] of Object.entries(V)){if(v.r&&v.d===D&&C(id)&&!volver.includes(id))done.push(id)}
   d.ids.forEach(id=>{const v=V[id];if(v&&v.r&&v.d===D&&!done.includes(id))done.push(id)});
   return {volver,main:main.filter(id=>!(V[id]?.d===D&&V[id]?.r)),retry,done,all};
@@ -302,12 +467,12 @@ function card(id){
 <div class="chips">${chips(id)}</div>
 ${(h.por||[]).length?`<ul class="why">${h.por.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:''}
 ${v.n&&!open?`<p class="note">Nota: ${esc(v.n)}</p>`:''}
-<div class="row">${st}<a class="btn" href="${mapsUrl(h)}" target="_blank" rel="noopener">Cómo llegar</a><a class="btn" href="https://ocpaweb.ocpafl.org/parcelsearch/Parcel%20ID/${encodeURIComponent(id)}" target="_blank" rel="noopener">Ficha del condado</a></div>
+<div class="row">${st}<a class="btn" href="${mapsUrl(h)}" target="_blank" rel="noopener">Cómo llegar</a>${/^\d+$/.test(id)?`<a class="btn" href="https://ocpaweb.ocpafl.org/parcelsearch/Parcel%20ID/${encodeURIComponent(id)}" target="_blank" rel="noopener">Ficha del condado</a>`:''}</div>
 ${acts}</article>`;
 }
 const madeOn=f=>Object.values(V).filter(v=>v.r==='cita'&&(v.cita?.hecha||v.d)===f).length;
 function dayStats(d){const l=lists(d);const t=Object.values(V).filter(v=>v.r&&v.d===d.f).length;return {n:d.ids.length,t,c:madeOn(d.f),left:l.main.length+l.volver.length+l.retry.length}}
-function renderGoal(){
+function renderGoal(){renderLive();
   const d=dayOf(day);if(!d){$('goal').innerHTML='<h2>Elige un día arriba</h2>';return}
   const s=dayStats(d);let pace='';
   if(day===today){const now=new Date(),h=now.getHours()+now.getMinutes()/60;
@@ -323,7 +488,7 @@ function renderList(){
   const l=lists(d),f=a=>a.filter(id=>pass(C(id)));
   const hide=$('fDone').checked;
   let main=f(l.main),retry=f(l.retry);const volver=l.volver;
-  if(!hide){const pos=new Map(d.ids.map((x,i)=>[x,i]));const extra=l.done.filter(id=>!retry.includes(id)&&!volver.includes(id));main=main.concat(extra).sort((a,b)=>(pos.has(a)?pos.get(a):1e9)-(pos.has(b)?pos.get(b):1e9))}
+  if(!hide){const pos=new Map(d.ids.map((x,i)=>[x,i]));const extra=l.done.filter(id=>!retry.includes(id)&&!volver.includes(id));main=main.concat(extra).sort((a,b)=>(pos.has(a)?pos.get(a):(XC[a]&&XC[a].ad===d.f?-1:1e9))-(pos.has(b)?pos.get(b):(XC[b]&&XC[b].ad===d.f?-1:1e9)))}
   if($('fSort').value==='score'){const s=(a,b)=>C(b).s-C(a).s;main.sort(s);retry.sort(s)}
   let html='';
   if(volver.length)html+=`<h3 class="sec">Te pidieron volver hoy (${volver.length})</h3>`+volver.map(card).join('');
@@ -373,7 +538,7 @@ function renderNum(){
 function renderAll(){renderStrip();renderFab();if(view==='hoy'){renderGoal();renderList()}if(view==='cit')renderCitas();if(view==='sem')renderPlan();if(view==='num')renderNum()}
 function keep(){try{localStorage.setItem('fas-v2',JSON.stringify(V))}catch(e){}}
 function clean(d){const c=d.cita&&typeof d.cita==='object'?d.cita:null;
-  return {r:String(d.r||''),n:String(d.n||''),t:+d.t||0,d:String(d.d||''),a:+d.a||0,vf:String(d.vf||''),...(c?{cita:{f:String(c.f||''),h:String(c.h||''),nom:String(c.nom||''),tel:String(c.tel||''),sv:String(c.sv||''),hecha:String(c.hecha||''),demo:!!c.demo,pag:!!c.pag}}:{})}}
+  return {r:String(d.r||''),n:String(d.n||''),t:+d.t||0,d:String(d.d||''),a:+d.a||0,vf:String(d.vf||''),...(c?{cita:{f:String(c.f||''),h:String(c.h||''),nom:String(c.nom||''),tel:String(c.tel||''),sv:String(c.sv||''),hecha:String(c.hecha||''),demo:!!c.demo,pag:!!c.pag}}:{}),...(d.x&&typeof d.x==='object'?{x:d.x}:{})}}
 async function call(body){
   const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({c:norm(CODE),...body}),redirect:'follow',cache:'no-store'});
   return r.json()}
@@ -409,6 +574,7 @@ async function pull(){
   setSync()}
 async function push(id){keep();Q[id]=Date.now();keepQ();setSync();await flush();return !Q[id]}
 async function setV(id,val,msg,label){
+  if(val&&val.r&&!L.casas[id]&&C(id)){const hx=C(id);val={...val,x:packX(hx)};XC[id]={...hx};keepX()}
   const prev=V[id]?JSON.parse(JSON.stringify(V[id])):null;
   if(val)V[id]=val;else delete V[id];
   if(label){HIST.push({id,prev,label:label+' · '+C(id).n+' '+C(id).st});HIST=HIST.slice(-30);keepH()}
@@ -531,6 +697,7 @@ async function start(){
     return}
   if(res.role!=='owner'){canWrite=false;$('roBox').innerHTML='<span class="ro">Vista de solo lectura</span>'}
   day=(dayOf(today)?today:(L.dias.find(d=>!d.res&&d.f>today)||L.dias.filter(d=>!d.res).pop()||{}).f)||null;
+  for(const id of Object.keys(XC)){if(!(V[id]&&V[id].r)&&(!XC[id].ad||(/^\d/.test(XC[id].ad)&&XC[id].ad<today)))delete XC[id]}keepX();
   renderAll();setSync();
   if(!started){started=true;
     setInterval(()=>{if(document.visibilityState==='visible')flush().then(pull)},60000);
