@@ -154,8 +154,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <div class="fgrid">
 <label>Estrellas<select id="fStar"><option value="0">Todas</option><option value="2">★★ o más</option><option value="3">Solo ★★★</option></select></label>
 <label>Año de la casa<select id="fYear"><option value="">Todos (1985-2011)</option><option value="pre02">Antes de 2002 (ventanas viejas)</option><option value="0211">2002 a 2011 (techo posiblemente original)</option><option value="pre95">Antes de 1995</option></select></label>
-<label>Servicio<select id="fSv"><option value="">Todos</option><option value="ventanas">Ventanas y puertas + techo</option><option value="techo">Solo techo</option></select></label>
-<label>Dueño<select id="fOwn"><option value="">Todos</option><option value="orig">Dueño original</option><option value="pre12">Dueño desde antes de 2012</option><option value="new">Compró desde 2024</option></select></label>
+<label>Servicio<select id="fSv"><option value="">Todos</option><option value="ventanas">Ventanas y puertas</option><option value="techo">Solo techo</option></select></label>
+<label>Dueño<select id="fOwn"><option value="">Todos</option><option value="orig">Dueño original</option><option value="pre12">Dueño desde antes de 2012</option><option value="new">Compró desde 2024</option><option value="tel">Con teléfono</option></select></label>
 <label>Valor<select id="fVal"><option value="0">$350k o más</option><option value="450">$450k o más</option><option value="600">$600k o más</option></select></label>
 <label>Orden<select id="fSort"><option value="walk">Orden para caminar</option><option value="score">Más estrellas primero</option></select></label>
 </div>
@@ -414,7 +414,7 @@ function pass(h){
   if(+g('fStar')&&h.s<+g('fStar'))return false;
   const y=g('fYear');if(y==='pre02'&&!(h.yb<2002))return false;if(y==='0211'&&!(h.yb>=2002))return false;if(y==='pre95'&&!(h.yb<1995))return false;
   const sv=g('fSv');if(sv==='ventanas'&&!(h.sv||[]).includes('ventanas'))return false;if(sv==='techo'&&(h.sv||[]).includes('ventanas'))return false;
-  const o=g('fOwn');if(o==='orig'&&!(h.since&&h.since<=h.yb+1))return false;if(o==='pre12'&&!(h.since&&h.since<2012))return false;if(o==='new'&&!(h.since>=2024))return false;
+  const o=g('fOwn');if(o==='orig'&&!(h.since&&h.since<=h.yb+1))return false;if(o==='pre12'&&!(h.since&&h.since<2012))return false;if(o==='new'&&!(h.since>=2024))return false;if(o==='tel'&&!h.tel)return false;
   if(+g('fVal')&&h.v<+g('fVal'))return false;
   return true;
 }
@@ -437,7 +437,7 @@ function chips(id){
   const h=C(id),v=V[id]||{},c=[];
   if(v.r==='volver'&&v.vf===day)c.push('<span class="chip b">Te pidió volver hoy</span>');
   if(v.r==='nadie'&&(v.a||0)>=1&&v.d!==day)c.push(`<span class="chip b">Intento ${(v.a||0)+1}</span>`);
-  (h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
+  if(h.tel)c.push('<span class="chip b">📞 Tiene teléfono</span>');if(h.pos)c.push('<span class="chip">Posible</span>');(h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
   if(h.yb)c.push(`<span class="chip">Casa de ${esc(h.yb)}</span>`);
   if(h.since)c.push(`<span class="chip">${h.since<=h.yb+1?'Dueño original':'Dueño desde '+esc(h.since)}</span>`);
   if(h.sq)c.push(`<span class="chip">${Number(h.sq).toLocaleString('en-US')} ft²</span>`);
@@ -453,7 +453,7 @@ function form(id){
   if(open.k==='volver'){const opts=nextDays();return `<div class="form"><label class="full">¿Qué día vuelvo?<select data-f="vf">${opts.map(d=>`<option value="${d.f}"${v.vf===d.f?' selected':''}>${esc(long(d.f))} · ${esc(d.zona)}</option>`).join('')}</select></label><label class="full">Nota<textarea data-f="n" placeholder="Ej: el esposo llega a las 5, habla español">${esc(v.n||'')}</textarea></label><div class="row full"><button class="btn pri" data-save="volver" data-id="${esc(id)}">Guardar</button><button class="btn" data-cancel>Cancelar</button></div></div>`}
   const c=v.cita||{};
   return `<div class="form"><label>Día de la cita<input type="date" data-f="f" value="${esc(c.f||'')}" min="2026-12-01"></label><label>Hora<input type="time" data-f="h" value="${esc(c.h||'')}"></label>
-<label>Nombre<input data-f="nom" value="${esc(c.nom||'')}" autocomplete="off"></label><label>Teléfono<input type="tel" data-f="tel" value="${esc(c.tel||'')}" autocomplete="off"></label>
+<label>Nombre<input data-f="nom" value="${esc(c.nom||h.own||'')}" autocomplete="off"></label><label>Teléfono<input type="tel" data-f="tel" value="${esc(c.tel||h.tel||'')}" autocomplete="off"></label>
 <label>Servicio<select data-f="sv">${['Ventanas','Techo','Puertas','Ventanas y puertas','Techo y ventanas','Todo'].map(s=>`<option${c.sv===s?' selected':''}>${s}</option>`).join('')}</select></label><label>La hice el<input type="date" data-f="hecha" value="${esc(c.hecha||(/^\d/.test(day)?day:today))}"></label>
 <label class="full">Nota<textarea data-f="n" placeholder="Ej: quiere 6 ventanas de impacto y la puerta del patio">${esc(v.n||'')}</textarea></label>
 <div class="row full"><button class="btn pri" data-save="cita" data-id="${esc(id)}">Guardar cita</button><button class="btn" data-cancel>Cancelar</button></div></div>`;
@@ -463,10 +463,11 @@ function card(id){
   const st=v.r&&v.d===day?`<span class="note">Marcada: <b>${esc(RES[v.r])}</b></span>${canWrite?`<button class="btn" data-unmark="${esc(id)}">Quitar marca</button>`:''}`:'';
   const acts=canWrite?`<div class="acts">${ORDER.map(r=>`<button data-id="${esc(id)}" data-r="${r}">${RES[r]}</button>`).join('')}</div>${form(id)}`:'';
   return `<article class="card" id="c-${esc(id)}">
-<div class="top"><div class="addr"><h2>${esc(h.n)} ${esc(h.st)}</h2><div class="own">${esc(h.zona||'')}</div></div><div class="score${h.s>=3?' hi':''}" aria-label="Prioridad ${esc(h.s)} de 3">${'★'.repeat(Math.max(1,Math.min(3,+h.s||1)))}</div></div>
+<div class="top"><div class="addr"><h2>${esc(h.n)} ${esc(h.st)}</h2><div class="own">${esc(h.zona||'')}${h.own?' · Dueño: '+esc(h.own):''}</div></div><div class="score${h.s>=3?' hi':''}" aria-label="Prioridad ${esc(h.s)} de 3">${'★'.repeat(Math.max(1,Math.min(3,+h.s||1)))}</div></div>
 <div class="chips">${chips(id)}</div>
 ${(h.por||[]).length?`<ul class="why">${h.por.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:''}
 ${v.n&&!open?`<p class="note">Nota: ${esc(v.n)}</p>`:''}
+${h.tel?`<div class="row"><a class="btn pri" href="tel:${esc(h.tel.replace(/[^\d+]/g,''))}">📞 ${esc(h.tel)}</a><span class="note">Teléfono de ${esc(h.telq||'la casa')} (permiso del condado). Llama solo si te dio permiso.</span></div>`:''}
 <div class="row">${st}<a class="btn" href="${mapsUrl(h)}" target="_blank" rel="noopener">Cómo llegar</a>${/^\d+$/.test(id)?`<a class="btn" href="https://ocpaweb.ocpafl.org/parcelsearch/Parcel%20ID/${encodeURIComponent(id)}" target="_blank" rel="noopener">Ficha del condado</a>`:''}</div>
 ${acts}</article>`;
 }
