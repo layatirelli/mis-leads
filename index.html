@@ -93,6 +93,8 @@ h3.sec{font-size:15px;color:var(--mut);margin:18px 0 8px;font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
 .chip{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap}
 .chip.k{border-color:var(--acc);color:var(--acc);font-weight:600}
+.chip.dnc{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:700}
+.dncbox{background:#fdecea;border:1px solid #f1b0aa;border-radius:10px;padding:8px 10px;font-size:14px;color:#7a1c15;margin:6px 0}
 .chip.b{background:var(--back);border-color:var(--back);color:#fff;font-weight:600}
 .why{margin:4px 0 8px;padding-left:18px;font-size:14px;color:var(--mut)}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
@@ -184,7 +186,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <details class="box"><summary>Cómo se eligieron las casas</summary><p>Todas cumplen: el dueño vive ahí (homestead), casa unifamiliar construida entre 1985 y 2011, valor de $350k o más y en calle pública (sin portón). ★★★ = 3 o más señales, ★★ = 2, ★ = solo la base. Señales: ventanas de antes del código 2002, techo posiblemente original (2002-2011), dueño original o desde antes de 2012, compró desde 2024, valor de $450k o más.</p><p class="note">Permisos todavía sin revisar (el portal de Orange pide captcha). Mira el techo desde la calle y respeta los letreros de "No Soliciting". Datos públicos del condado de Orange, 7 dic 2026.</p></details>
 </section>
 </main>
-<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
+<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><p class="note" style="font-size:12px;opacity:.7">Versión 30 dic</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
 <div class="toast" id="toast" role="status"><span id="toastT"></span></div>
 <button class="fab" id="fab" hidden aria-label="Deshacer lo último">↶ Deshacer<small id="fabT"></small></button>
 <script>
@@ -437,7 +439,7 @@ function chips(id){
   const h=C(id),v=V[id]||{},c=[];
   if(v.r==='volver'&&v.vf===day)c.push('<span class="chip b">Te pidió volver hoy</span>');
   if(v.r==='nadie'&&(v.a||0)>=1&&v.d!==day)c.push(`<span class="chip b">Intento ${(v.a||0)+1}</span>`);
-  if(h.tel)c.push('<span class="chip b">📞 Tiene teléfono</span>');if(h.pos)c.push('<span class="chip">Posible</span>');(h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
+  if(h.tel)c.push(h.dnc?'<span class="chip dnc">🚫 Do Not Call</span>':'<span class="chip b">📞 Tiene teléfono</span>');if(h.pos)c.push('<span class="chip">Posible</span>');(h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
   if(h.yb)c.push(`<span class="chip">Casa de ${esc(h.yb)}</span>`);
   if(h.since)c.push(`<span class="chip">${h.since<=h.yb+1?'Dueño original':'Dueño desde '+esc(h.since)}</span>`);
   if(h.sq)c.push(`<span class="chip">${Number(h.sq).toLocaleString('en-US')} ft²</span>`);
@@ -458,6 +460,10 @@ function form(id){
 <label class="full">Nota<textarea data-f="n" placeholder="Ej: quiere 6 ventanas de impacto y la puerta del patio">${esc(v.n||'')}</textarea></label>
 <div class="row full"><button class="btn pri" data-save="cita" data-id="${esc(id)}">Guardar cita</button><button class="btn" data-cancel>Cancelar</button></div></div>`;
 }
+function dncLine(h){const f=L.dnc&&L.dnc.fecha;
+  if(h.dnc)return `<div class="dncbox"><b>🚫 Do Not Call:</b> este número está en la lista${L.dnc&&L.dnc.fuente?' ('+esc(L.dnc.fuente)+')':''}. No lo llames en frío. Toca la puerta.</div>`;
+  if(!f)return '<p class="note">Do Not Call: todavía sin revisar. No sabemos si está en la lista.</p>';
+  return `<p class="note">Do Not Call: no aparece en la lista revisada el ${esc(f)}.</p>`}
 function card(id){
   const h=C(id),v=V[id]||{};
   const st=v.r&&v.d===day?`<span class="note">Marcada: <b>${esc(RES[v.r])}</b></span>${canWrite?`<button class="btn" data-unmark="${esc(id)}">Quitar marca</button>`:''}`:'';
@@ -467,7 +473,7 @@ function card(id){
 <div class="chips">${chips(id)}</div>
 ${(h.por||[]).length?`<ul class="why">${h.por.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:''}
 ${v.n&&!open?`<p class="note">Nota: ${esc(v.n)}</p>`:''}
-${h.tel?`<div class="row"><a class="btn pri" href="tel:${esc(h.tel.replace(/[^\d+]/g,''))}">📞 ${esc(h.tel)}</a><span class="note">Teléfono de ${esc(h.telq||'la casa')} (permiso del condado). Llama solo si te dio permiso.</span></div>`:''}
+${h.tel?`<div class="row"><a class="btn pri" href="tel:${esc(h.tel.replace(/[^\d+]/g,''))}">📞 ${esc(h.tel)}</a><span class="note">Teléfono de ${esc(h.telq||'la casa')} (permiso del condado). Llama solo si te dio permiso.</span></div>${dncLine(h)}`:''}
 <div class="row">${st}<a class="btn" href="${mapsUrl(h)}" target="_blank" rel="noopener">Cómo llegar</a>${/^\d+$/.test(id)?`<a class="btn" href="https://ocpaweb.ocpafl.org/parcelsearch/Parcel%20ID/${encodeURIComponent(id)}" target="_blank" rel="noopener">Ficha del condado</a>`:''}</div>
 ${acts}</article>`;
 }
@@ -662,7 +668,10 @@ document.addEventListener('click',e=>{const r=e.target.closest('tr[data-jday]');
 $('jSave').addEventListener('click',async()=>{const v=+$('jMeta').value;
   try{const j=await call({a:'meta',n:v});if(j&&j.ok){META=j.meta;renderBoss();toast('Sugerencia guardada')}else toast('No se pudo guardar')}catch(e){toast('Sin señal, intenta otra vez')}});
 $('jLogout').addEventListener('click',()=>{CODE='';location.reload()});
-function gate(msg){$('gate').hidden=false;$('gateC').value='';$('gateE').textContent=msg||'';$('gateB').disabled=false;$('gateB').textContent='Entrar';setTimeout(()=>$('gateC').focus(),50)}
+const APP_V='30 dic';
+async function chkV(){if(CODE)return;try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==APP_V&&!CODE&&sessionStorage.getItem('fas-rl')!==v){sessionStorage.setItem('fas-rl',v);location.reload()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chkV()});
+function gate(msg){chkV();$('gate').hidden=false;$('gateC').value='';$('gateE').textContent=msg||'';$('gateB').disabled=false;$('gateB').textContent='Entrar';setTimeout(()=>$('gateC').focus(),50)}
 const PINK='fas-pin';
 async function pinKey(pin,salt,use){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode('fas|'+pin),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,[use])}
