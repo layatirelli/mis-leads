@@ -132,7 +132,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <body>
 <header>
 <h1>Mis leads del mes</h1>
-<div class="sub">14 de diciembre al 8 de enero · lunes a viernes, 12 a 6 pm</div>
+<div class="sub">14 de diciembre al 5 de febrero · lunes a viernes, 12 a 6 pm</div>
 <div><span id="roBox"></span><span id="pend" class="pend" hidden></span></div>
 <div class="strip" id="strip" aria-label="Días"></div>
 <nav role="tablist"><button role="tab" data-v="hoy" aria-selected="true">Hoy</button><button role="tab" data-v="cit" aria-selected="false">Citas<b id="nC" hidden></b></button><button role="tab" data-v="sem" aria-selected="false">Semanas</button><button role="tab" data-v="num" aria-selected="false">Números</button></nav>
@@ -186,7 +186,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <details class="box"><summary>Cómo se eligieron las casas</summary><p>Todas cumplen: el dueño vive ahí (homestead), casa unifamiliar construida entre 1985 y 2011, valor de $350k o más y en calle pública (sin portón). ★★★ = 3 o más señales, ★★ = 2, ★ = solo la base. Señales: ventanas de antes del código 2002, techo posiblemente original (2002-2011), dueño original o desde antes de 2012, compró desde 2024, valor de $450k o más.</p><p class="note">Permisos todavía sin revisar (el portal de Orange pide captcha). Mira el techo desde la calle y respeta los letreros de "No Soliciting". Datos públicos del condado de Orange, 7 dic 2026.</p></details>
 </section>
 </main>
-<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><p class="note" style="font-size:12px;opacity:.7">Versión 30 dic</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
+<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><p class="note" style="font-size:12px;opacity:.7">Versión 2 ene</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
 <div class="toast" id="toast" role="status"><span id="toastT"></span></div>
 <button class="fab" id="fab" hidden aria-label="Deshacer lo último">↶ Deshacer<small id="fabT"></small></button>
 <script>
@@ -245,7 +245,7 @@ let CODE='',Q={},online=null,lastSync=0,syncing=false,started=false;
 try{Q=JSON.parse(localStorage.getItem('fas-q')||'{}')}catch(e){Q={}}
 const keepQ=()=>{try{localStorage.setItem('fas-q',JSON.stringify(Q))}catch(e){}};
 const norm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const long=f=>{if(!f)return'';if(/^R/.test(f)){const d=L.dias.find(x=>x.f===f);return 'Reserva '+(d?d.b:'')}const t=pd(f).toLocaleDateString('es-US',{weekday:'long',day:'numeric',month:'long'});return t.charAt(0).toUpperCase()+t.slice(1)};
+const long=f=>{if(!f)return'';if(/^R/.test(f)){const d=L.dias.find(x=>x.f===f);return 'Reserva '+(d?d.b:+f.slice(1))}const t=pd(f).toLocaleDateString('es-US',{weekday:'long',day:'numeric',month:'long'});return t.charAt(0).toUpperCase()+t.slice(1)};
 const short=f=>/^\d{4}-/.test(f||'')?pd(f).toLocaleDateString('es-US',{weekday:'short',day:'numeric',month:'short'}):'';
 const hr=h=>{if(!h)return'';const [a,b]=h.split(':').map(Number);return (a%12||12)+':'+pad(b)+(a<12?' am':' pm')};
 try{V=JSON.parse(localStorage.getItem('fas-v2')||'{}')}catch(e){V={}}
@@ -429,7 +429,7 @@ function lists(d){
     if(v.r==='volver'&&v.vf===D)volver.push(id);
     if(v.r==='nadie'&&v.d&&v.d<D&&!/^R/.test(v.d)&&(v.a||0)<3&&C(id).zona===d.zona&&!d.ids.includes(id))retry.push(id);}
   const added=Object.keys(XC).filter(id=>XC[id].ad===D&&!d.ids.includes(id)&&!(V[id]&&V[id].r));
-  const main=added.concat(d.ids).filter(id=>{const v=V[id];if(!C(id))return false;if(!v||!v.r)return true;if(v.r==='nadie'&&v.d&&v.d<D)return (v.a||0)<3;return false});
+  const main=added.concat(d.ids).filter(id=>{const v=V[id];if(!C(id))return false;if(!v||!v.r)return true;if(v.r==='nadie'&&v.d&&(v.d<D||(/^R/.test(v.d)&&!/^R/.test(D))))return (v.a||0)<3;return false});
   const all=new Set(added.concat(d.ids,volver,retry));
   for(const [id,v] of Object.entries(V)){if(v.r&&v.d===D&&C(id)&&!volver.includes(id))done.push(id)}
   d.ids.forEach(id=>{const v=V[id];if(v&&v.r&&v.d===D&&!done.includes(id))done.push(id)});
@@ -668,7 +668,7 @@ document.addEventListener('click',e=>{const r=e.target.closest('tr[data-jday]');
 $('jSave').addEventListener('click',async()=>{const v=+$('jMeta').value;
   try{const j=await call({a:'meta',n:v});if(j&&j.ok){META=j.meta;renderBoss();toast('Sugerencia guardada')}else toast('No se pudo guardar')}catch(e){toast('Sin señal, intenta otra vez')}});
 $('jLogout').addEventListener('click',()=>{CODE='';location.reload()});
-const APP_V='30 dic';
+const APP_V='2 ene';
 async function chkV(){if(CODE)return;try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==APP_V&&!CODE&&sessionStorage.getItem('fas-rl')!==v){sessionStorage.setItem('fas-rl',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chkV()});
 function gate(msg){chkV();$('gate').hidden=false;$('gateC').value='';$('gateE').textContent=msg||'';$('gateB').disabled=false;$('gateB').textContent='Entrar';setTimeout(()=>$('gateC').focus(),50)}
