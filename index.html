@@ -95,6 +95,9 @@ h3.sec{font-size:15px;color:var(--mut);margin:18px 0 8px;font-weight:600}
 .chip.k{border-color:var(--acc);color:var(--acc);font-weight:600}
 .chip.dnc{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:700}
 .dncbox{background:#fdecea;border:1px solid #f1b0aa;border-radius:10px;padding:8px 10px;font-size:14px;color:#7a1c15;margin:6px 0}
+.chip.hot{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:700}
+.chip.old{background:#fff4e5;border-color:#f0a23b;color:#8a4b00;font-weight:600}
+.guion{background:#f3f6fb;border:1px solid #c9d6ea;border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0}
 .chip.b{background:var(--back);border-color:var(--back);color:#fff;font-weight:600}
 .why{margin:4px 0 8px;padding-left:18px;font-size:14px;color:var(--mut)}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
@@ -156,7 +159,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <div class="fgrid">
 <label>Estrellas<select id="fStar"><option value="0">Todas</option><option value="2">★★ o más</option><option value="3">Solo ★★★</option></select></label>
 <label>Año de la casa<select id="fYear"><option value="">Todos (1985-2011)</option><option value="pre02">Antes de 2002 (ventanas viejas)</option><option value="0211">2002 a 2011 (techo posiblemente original)</option><option value="pre95">Antes de 1995</option></select></label>
-<label>Servicio<select id="fSv"><option value="">Todos</option><option value="ventanas">Ventanas y puertas</option><option value="techo">Solo techo</option></select></label>
+<label>Servicio<select id="fSv"><option value="">Todos</option><option value="ventanas">Ventanas y puertas</option><option value="techo">Solo techo</option><option value="viejo">Techo 15+ años</option><option value="llamar">Techo 15+ con teléfono</option></select></label>
 <label>Dueño<select id="fOwn"><option value="">Todos</option><option value="orig">Dueño original</option><option value="pre12">Dueño desde antes de 2012</option><option value="new">Compró desde 2024</option><option value="tel">Con teléfono</option></select></label>
 <label>Valor<select id="fVal"><option value="0">$350k o más</option><option value="450">$450k o más</option><option value="600">$600k o más</option></select></label>
 <label>Orden<select id="fSort"><option value="walk">Orden para caminar</option><option value="score">Más estrellas primero</option></select></label>
@@ -186,7 +189,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 <details class="box"><summary>Cómo se eligieron las casas</summary><p>Todas cumplen: el dueño vive ahí (homestead), casa unifamiliar construida entre 1985 y 2011, valor de $350k o más y en calle pública (sin portón). ★★★ = 3 o más señales, ★★ = 2, ★ = solo la base. Señales: ventanas de antes del código 2002, techo posiblemente original (2002-2011), dueño original o desde antes de 2012, compró desde 2024, valor de $450k o más.</p><p class="note">Permisos todavía sin revisar (el portal de Orange pide captcha). Mira el techo desde la calle y respeta los letreros de "No Soliciting". Datos públicos del condado de Orange, 7 dic 2026.</p></details>
 </section>
 </main>
-<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><p class="note" style="font-size:12px;opacity:.7">Versión 2 ene</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
+<div id="gate" hidden><form id="gateF" autocomplete="off"><h1>Mis leads del mes</h1><p id="gateP">Escribe tu PIN de 4 números.</p><p class="note" style="font-size:12px;opacity:.7">Versión 2 ene b</p><input id="gateC" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" aria-label="Tu PIN"><button type="submit" id="gateB">Entrar</button><p id="gateE" role="alert"></p></form></div>
 <div class="toast" id="toast" role="status"><span id="toastT"></span></div>
 <button class="fab" id="fab" hidden aria-label="Deshacer lo último">↶ Deshacer<small id="fabT"></small></button>
 <script>
@@ -403,7 +406,18 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#liveOff')){LIVE=null;keepLive();day=planDay();FITDAY=null;renderAll();window.scrollTo(0,0);toast('De vuelta a tu plan');return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='aTxt'){e.preventDefault();addSearch()}});
-const C=id=>L.casas[id]||XC[id]||(LIVE&&LIVE.casas[id])||(V[id]&&V[id].x);
+let EX=null;
+const OLD=h=>!!h&&('pr' in h)&&!h.nop&&(h.pr==null||h.pr<=2011)&&!(h.yb&&h.yb>2011);
+function enrich(id,h){if(!EX||!h||('pr' in h)||!/^\d{15}$/.test(id))return h;
+  const g=EX.p[id.slice(0,10)],e=g&&g[id.slice(10)],t=EX.t[id];
+  if(!e){h.pr=null;h.pw=null;h.nop=1}else{h.pr=e[0]>=0?2000+e[0]:null;h.pw=e[1]>=0?2000+e[1]:null;
+    const por=(h.por||[]).filter(p=>!p.startsWith('Techo: mirar')&&!p.startsWith('Techo posiblemente'));const sv=h.sv||[];
+    if(h.pr&&h.pr>2013){h.sv=sv.filter(s=>s!=='techo');if(!h.sv.length)h.sv=['ventanas','puertas'];por.splice(1,0,`Techo cambiado en ${h.pr} (permiso del condado): ofrece ventanas y puertas`)}
+    else{if(!(h.yb&&h.yb>2011)&&!sv.includes('techo'))sv.push('techo');h.sv=sv;por.splice(1,0,h.pr?`Techo: último permiso ${h.pr} (${new Date().getFullYear()-h.pr} años)`:'Techo: sin permiso de techo desde 2000')}
+    if(h.pw&&h.pw>2011)por.push(`Ojo: permiso de ventanas/puertas en ${h.pw} (puede ser solo una parte)`);h.por=por}
+  if(t&&(!h.since||t[3]>=h.since)){h.tel=t[0];h.telq=t[1];h.own=t[2]}
+  return h}
+const C=id=>enrich(id,L.casas[id]||XC[id]||(LIVE&&LIVE.casas[id])||(V[id]&&V[id].x));
 const dayOf=f=>(LIVE&&f===LIVE.f)?{f,zona:LIVE.zona,sub:LIVE.sub,ids:LIVE.ids,live:1}:L.dias.find(d=>d.f===f);
 const FIELDS=['fStar','fYear','fSv','fOwn','fVal','fSort'];
 try{const F=JSON.parse(localStorage.getItem('fas-filtros')||'{}');FIELDS.forEach(k=>{if(F[k]!=null)$(k).value=F[k]})}catch(e){}
@@ -415,7 +429,7 @@ function pass(h){
   const g=k=>$(k).value;
   if(+g('fStar')&&h.s<+g('fStar'))return false;
   const y=g('fYear');if(y==='pre02'&&!(h.yb<2002))return false;if(y==='0211'&&!(h.yb>=2002))return false;if(y==='pre95'&&!(h.yb<1995))return false;
-  const sv=g('fSv');if(sv==='ventanas'&&!(h.sv||[]).includes('ventanas'))return false;if(sv==='techo'&&(h.sv||[]).includes('ventanas'))return false;
+  const sv=g('fSv');if(sv==='viejo'&&!OLD(h))return false;if(sv==='llamar'&&!(OLD(h)&&h.tel))return false;if(sv==='ventanas'&&!(h.sv||[]).includes('ventanas'))return false;if(sv==='techo'&&(h.sv||[]).includes('ventanas'))return false;
   const o=g('fOwn');if(o==='orig'&&!(h.since&&h.since<=h.yb+1))return false;if(o==='pre12'&&!(h.since&&h.since<2012))return false;if(o==='new'&&!(h.since>=2024))return false;if(o==='tel'&&!h.tel)return false;
   if(+g('fVal')&&h.v<+g('fVal'))return false;
   return true;
@@ -439,7 +453,7 @@ function chips(id){
   const h=C(id),v=V[id]||{},c=[];
   if(v.r==='volver'&&v.vf===day)c.push('<span class="chip b">Te pidió volver hoy</span>');
   if(v.r==='nadie'&&(v.a||0)>=1&&v.d!==day)c.push(`<span class="chip b">Intento ${(v.a||0)+1}</span>`);
-  if(h.tel)c.push(h.dnc?'<span class="chip dnc">🚫 Do Not Call</span>':'<span class="chip b">📞 Tiene teléfono</span>');if(h.pos)c.push('<span class="chip">Posible</span>');(h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
+  if(OLD(h)&&h.tel)c.push('<span class="chip hot">⭐ Llamar primero · techo 15+</span>');else if(OLD(h))c.push('<span class="chip old">Techo 15+ años</span>');if(h.tel)c.push(h.dnc?'<span class="chip dnc">🚫 Do Not Call</span>':'<span class="chip b">📞 Tiene teléfono</span>');if(h.pos)c.push('<span class="chip">Posible</span>');(h.sv||[]).forEach(s=>c.push(`<span class="chip k">${esc(SV[s]||s)}</span>`));
   if(h.yb)c.push(`<span class="chip">Casa de ${esc(h.yb)}</span>`);
   if(h.since)c.push(`<span class="chip">${h.since<=h.yb+1?'Dueño original':'Dueño desde '+esc(h.since)}</span>`);
   if(h.sq)c.push(`<span class="chip">${Number(h.sq).toLocaleString('en-US')} ft²</span>`);
@@ -460,6 +474,8 @@ function form(id){
 <label class="full">Nota<textarea data-f="n" placeholder="Ej: quiere 6 ventanas de impacto y la puerta del patio">${esc(v.n||'')}</textarea></label>
 <div class="row full"><button class="btn pri" data-save="cita" data-id="${esc(id)}">Guardar cita</button><button class="btn" data-cancel>Cancelar</button></div></div>`;
 }
+function guion(h){if(!(OLD(h)&&h.tel))return'';const a=h.pr?'es de '+h.pr:'no tiene permiso de cambio desde 2000';
+  return `<div class="guion"><b>Guion:</b> "Hola, ¿hablo con ${esc(h.own||'el dueño')}? Soy [tu nombre y apellido], de FAS Exteriors, aquí en Orlando. Según los permisos públicos del condado, el techo de su casa ${a}. En Florida, cuando un techo pasa de 15 años, la aseguradora puede pedir una inspección al renovar. ¿Le gustaría un estimado gratis, sin compromiso?" Si te dicen que no los llames más, márcalo con No le interesa.</div>`}
 function dncLine(h){const f=L.dnc&&L.dnc.fecha;
   if(h.dnc)return `<div class="dncbox"><b>🚫 Do Not Call:</b> este número está en la lista${L.dnc&&L.dnc.fuente?' ('+esc(L.dnc.fuente)+')':''}. No lo llames en frío. Toca la puerta.</div>`;
   if(!f)return '<p class="note">Do Not Call: todavía sin revisar. No sabemos si está en la lista.</p>';
@@ -473,7 +489,7 @@ function card(id){
 <div class="chips">${chips(id)}</div>
 ${(h.por||[]).length?`<ul class="why">${h.por.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:''}
 ${v.n&&!open?`<p class="note">Nota: ${esc(v.n)}</p>`:''}
-${h.tel?`<div class="row"><a class="btn pri" href="tel:${esc(h.tel.replace(/[^\d+]/g,''))}">📞 ${esc(h.tel)}</a><span class="note">Teléfono de ${esc(h.telq||'la casa')} (permiso del condado). Llama solo si te dio permiso.</span></div>${dncLine(h)}`:''}
+${h.tel?`<div class="row"><a class="btn pri" href="tel:${esc(h.tel.replace(/[^\d+]/g,''))}">📞 ${esc(h.tel)}</a><span class="note">Teléfono de ${esc(h.telq||'la casa')} (permiso del condado). Llama solo si te dio permiso.</span></div>${dncLine(h)}${guion(h)}`:''}
 <div class="row">${st}<a class="btn" href="${mapsUrl(h)}" target="_blank" rel="noopener">Cómo llegar</a>${/^\d+$/.test(id)?`<a class="btn" href="https://ocpaweb.ocpafl.org/parcelsearch/Parcel%20ID/${encodeURIComponent(id)}" target="_blank" rel="noopener">Ficha del condado</a>`:''}</div>
 ${acts}</article>`;
 }
@@ -628,6 +644,14 @@ $('copy').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(rows.join('\n'));toast('Copiado')}catch(e){toast('No se pudo copiar')}
 });
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function decFile(file,code){
+  const pw=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(code)),'PBKDF2',false,['deriveKey']);
+  const r=await fetch(file,{cache:'no-cache'});if(!r.ok)return null;const E=await r.json();
+  for(const k of E.keys){try{const kek=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(k.s),iterations:E.it,hash:'SHA-256'},pw,{name:'AES-GCM',length:256},false,['decrypt']);
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(k.i)},kek,b64(k.w));const dk=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.i)},dk,b64(E.d));
+    return {L:JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}}catch(e){}}
+  return null}
 async function openLeads(code){
   const pw=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(code)),'PBKDF2',false,['deriveKey']);
   for(const file of ['leads.enc','plan.enc']){
@@ -668,7 +692,7 @@ document.addEventListener('click',e=>{const r=e.target.closest('tr[data-jday]');
 $('jSave').addEventListener('click',async()=>{const v=+$('jMeta').value;
   try{const j=await call({a:'meta',n:v});if(j&&j.ok){META=j.meta;renderBoss();toast('Sugerencia guardada')}else toast('No se pudo guardar')}catch(e){toast('Sin señal, intenta otra vez')}});
 $('jLogout').addEventListener('click',()=>{CODE='';location.reload()});
-const APP_V='2 ene';
+const APP_V='2 ene b';
 async function chkV(){if(CODE)return;try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==APP_V&&!CODE&&sessionStorage.getItem('fas-rl')!==v){sessionStorage.setItem('fas-rl',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chkV()});
 function gate(msg){chkV();$('gate').hidden=false;$('gateC').value='';$('gateE').textContent=msg||'';$('gateB').disabled=false;$('gateB').textContent='Entrar';setTimeout(()=>$('gateC').focus(),50)}
@@ -701,6 +725,7 @@ async function start(){
   if(res.role==='owner'&&PINV)savePin(PINV);
   L=res.L;L.dias=L.dias||[];L.casas=L.casas||{};
   ROLE=res.role;
+  if(ROLE==='owner'&&!EX)decFile('extra.enc',CODE).then(x=>{if(x){EX=x.L;try{renderAll()}catch(e){}}}).catch(()=>{});
   if(ROLE==='viewer'){canWrite=false;bossMode();setSync();await pull();
     if(!started){started=true;setInterval(()=>{if(document.visibilityState==='visible')pull()},60000);
       document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()})}
